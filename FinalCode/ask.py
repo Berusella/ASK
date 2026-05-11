@@ -29,6 +29,12 @@ from OpenGL.GLU import (
 
 from hand_model import GLFrame, Hand, wireSphere, wireCylinder
 
+import argparse
+
+from board_link import BoardLink
+from hand_driver import apply_snapshot
+from overlay import StatusOverlay
+
 
 FINGER_KEYS  = {
     pygame.K_1: 0,
@@ -117,7 +123,18 @@ def set_proj(w, h):
     gluPerspective(45.0, w / max(h, 1), 0.1, 200.0)
     glMatrixMode(GL_MODELVIEW)
 
+def _parse_args():
+    p = argparse.ArgumentParser()
+    p.add_argument("--port", default="COM5",
+                   help="Serial port for the sensor board (default: COM5)")
+    p.add_argument("--no-board", action="store_true",
+                   help="Skip serial; keyboard-only mode")
+    return p.parse_args()
+
+
 def main():
+    args = _parse_args()
+
     pygame.init()
     W, H = 900, 700
     screen = pygame.display.set_mode((W, H), DOUBLEBUF | OPENGL)
@@ -131,54 +148,81 @@ def main():
     frame = GLFrame()
     hand  = Hand(frame)
 
+    link = None if args.no_board else BoardLink(args.port)
+    if link is not None:
+        try:
+            link.start()
+        except Exception as e:
+            print(f"[WARN] Could not start BoardLink: {e}")
+            link = None
+
+    overlay = StatusOverlay(W, H)
+
     cam_x, cam_y =   0.0,   0.0
     cam_dist      = 12.0
-    mouse_dn      = False
-    last_m        = (0, 0)
     clock         = pygame.time.Clock()
 
-    while True:
-        dt = clock.tick(60)
+    try:
+        while True:
+            clock.tick(60)
 
-        for ev in pygame.event.get():
-            if ev.type == QUIT:
-                pygame.quit(); sys.exit()
-            elif ev.type == KEYDOWN:
-                if ev.key == K_ESCAPE:
-                    pygame.quit(); sys.exit()
-                elif ev.key in FINGER_KEYS:
-                    hand.select_finger(FINGER_KEYS[ev.key])
-            elif ev.type == MOUSEBUTTONDOWN:
-                if ev.button == 4:
-                    cam_dist = max(cam_dist - 0.5, 2.0)
-                elif ev.button == 5:
-                    cam_dist = min(cam_dist + 0.5, 50.0)
+            for ev in pygame.event.get():
+                if ev.type == QUIT:
+                    return
+                elif ev.type == KEYDOWN:
+                    if ev.key == K_ESCAPE:
+                        return
+                    elif ev.key in FINGER_KEYS:
+                        hand.select_finger(FINGER_KEYS[ev.key])
+                    elif ev.key == K_SPACE and link is not None:
+                        link.send("ZERO")
+                elif ev.type == MOUSEBUTTONDOWN:
+                    if ev.button == 4:
+                        cam_dist = max(cam_dist - 0.5, 2.0)
+                    elif ev.button == 5:
+                        cam_dist = min(cam_dist + 0.5, 50.0)
 
-        keys = pygame.key.get_pressed()
-        if keys[K_DOWN]:
-            hand.curl(+CURL_SPEED)
-        if keys[K_UP]:
-            hand.curl(-CURL_SPEED)
-        CAM_SPEED = 1.5
-        if keys[K_a]: cam_y -= CAM_SPEED
-        if keys[K_d]: cam_y += CAM_SPEED
-        if keys[K_w]: cam_x -= CAM_SPEED
-        if keys[K_s]: cam_x += CAM_SPEED
+            keys = pygame.key.get_pressed()
+            if keys[K_DOWN]:
+                hand.curl(+CURL_SPEED)
+            if keys[K_UP]:
+                hand.curl(-CURL_SPEED)
+            CAM_SPEED = 1.5
+            if keys[K_a]: cam_y -= CAM_SPEED
+            if keys[K_d]: cam_y += CAM_SPEED
+            if keys[K_w]: cam_x -= CAM_SPEED
+            if keys[K_s]: cam_x += CAM_SPEED
 
-        glClearColor(0.07, 0.07, 0.12, 1.0)
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-        glLoadIdentity()
-        glTranslatef(0,  1.5, -cam_dist)
-        glRotatef(cam_x, 1, 0, 0)
-        glRotatef(cam_y, 0, 1, 0)
-        hand.Render()
+            if link is not None:
+                snap = link.snapshot()
+                if snap.connected:
+                    apply_snapshot(hand, snap)
+                overlay_surf = overlay.build(snap, args.port)
+            else:
+                overlay_surf = None
 
-        if wave_img is not None and is_wave(hand):
-            draw_overlay(wave_img, W, H)
-        elif peace_img is not None and is_peace(hand):
-            draw_overlay(peace_img, W, H)
+            glClearColor(0.07, 0.07, 0.12, 1.0)
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+            glLoadIdentity()
+            glTranslatef(0,  1.5, -cam_dist)
+            glRotatef(cam_x, 1, 0, 0)
+            glRotatef(cam_y, 0, 1, 0)
+            hand.Render()
 
-        pygame.display.flip()
+            if wave_img is not None and is_wave(hand):
+                draw_overlay(wave_img, W, H)
+            elif peace_img is not None and is_peace(hand):
+                draw_overlay(peace_img, W, H)
+
+            if overlay_surf is not None:
+                draw_overlay(overlay_surf, W, H)
+
+            pygame.display.flip()
+    finally:
+        if link is not None:
+            link.stop()
+        pygame.quit()
+        sys.exit()
 
 
 if __name__ == "__main__":
