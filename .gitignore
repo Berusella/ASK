@@ -1,0 +1,7 @@
+BluetoohTest/
+atmegaDiodeTest/260419-061009-ATmega328P/
+atmegaDiodeTest/__MACOSX/
+__pycache__/
+*.pyc
+.pio/
+.vscode/

@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(Test-Path *)",
+      "PowerShell(Get-ChildItem *)",
+      "PowerShell(cmd /c \"dir /b %USERPROFILE%\\\\.platformio\\\\packages 2>nul\"; Write-Output \"---penv---\"; cmd /c \"dir /b %USERPROFILE%\\\\.platformio\\\\penv\\\\Scripts 2>nul\" | Select-String -Pattern \"pio|platformio|avrdude\")",
+      "PowerShell(& \"$env:USERPROFILE\\\\.platformio\\\\penv\\\\Scripts\\\\pio.exe\" project init --ide vscode --project-dir \"E:\\\\StudyProjects\\\\ASK\\\\firmware\\\\atmegaDiodeTest\\\\260419-061009-ATmega328P\" 2>&1 | Select-Object -Last 20)",
+      "PowerShell(& \"$env:USERPROFILE\\\\.platformio\\\\penv\\\\Scripts\\\\pio.exe\" run --project-dir \"E:\\\\StudyProjects\\\\ASK\\\\firmware\\\\atmegaDiodeTest\\\\260419-061009-ATmega328P\" 2>&1 | Select-Object -Last 30)"
+    ]
+  }
+}
